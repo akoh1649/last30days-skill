@@ -84,6 +84,12 @@ class TestYtDlpFlags(unittest.TestCase):
         self.assertIn("--ignore-config", cmd)
         self.assertIn("--no-cookies-from-browser", cmd)
 
+    def test_terminate_process_falls_back_to_kill_when_process_group_apis_missing(self):
+        proc = mock.Mock(pid=12345)
+        with mock.patch.object(youtube_yt.os, "killpg", None), mock.patch.object(youtube_yt.os, "getpgid", None):
+            youtube_yt._terminate_process(proc)
+        proc.kill.assert_called_once_with()
+
 
 class TestExtractTranscriptHighlights(unittest.TestCase):
     def test_extracts_specific_sentences(self):

@@ -6,9 +6,11 @@ import sys
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+from lib import bird_x
 from lib.bird_x import parse_bird_response
 
 
@@ -30,6 +32,14 @@ class TestBirdXEngagementZero(unittest.TestCase):
         items = parse_bird_response(tweets, "test query")
         self.assertEqual(0, items[0]["engagement"]["likes"])
         self.assertEqual(5, items[0]["engagement"]["reposts"])
+
+
+class TestBirdXProcessCleanup(unittest.TestCase):
+    def test_terminate_process_falls_back_to_kill_when_process_group_apis_missing(self):
+        proc = mock.Mock(pid=1234)
+        with mock.patch.object(bird_x.os, "killpg", None), mock.patch.object(bird_x.os, "getpgid", None):
+            bird_x._terminate_process(proc)
+        proc.kill.assert_called_once_with()
 
 
 @unittest.skipUnless(shutil.which("node"), "node is required for vendored Bird tests")
