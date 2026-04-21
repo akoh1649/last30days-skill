@@ -98,6 +98,19 @@ def _log(msg: str):
     log.source_log("YouTube", msg, tty_only=False)
 
 
+def _terminate_process(proc: subprocess.Popen) -> None:
+    """Terminate a subprocess safely across Unix and Windows."""
+    killpg = getattr(os, "killpg", None)
+    getpgid = getattr(os, "getpgid", None)
+    if callable(killpg) and callable(getpgid):
+        try:
+            killpg(getpgid(proc.pid), signal.SIGTERM)
+            return
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    proc.kill()
+
+
 def is_ytdlp_installed() -> bool:
     """Check if yt-dlp is available in PATH."""
     return shutil.which("yt-dlp") is not None
@@ -240,10 +253,7 @@ def search_youtube(
         try:
             stdout, stderr = proc.communicate(timeout=120)
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-            except (ProcessLookupError, PermissionError, OSError):
-                proc.kill()
+            _terminate_process(proc)
             proc.wait(timeout=5)
             _log("YouTube search timed out (120s)")
             return {"items": [], "error": "Search timed out"}
@@ -465,10 +475,7 @@ def _fetch_transcript_ytdlp(video_id: str, temp_dir: str) -> Optional[str]:
         try:
             proc.communicate(timeout=30)
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-            except (ProcessLookupError, PermissionError, OSError):
-                proc.kill()
+            _terminate_process(proc)
             proc.wait(timeout=5)
             return None
     except FileNotFoundError:

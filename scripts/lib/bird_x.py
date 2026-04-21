@@ -73,6 +73,19 @@ def _log(msg: str):
     log.source_log("Bird", msg, tty_only=False)
 
 
+def _terminate_process(proc: subprocess.Popen) -> None:
+    """Terminate a subprocess safely across Unix and Windows."""
+    killpg = getattr(os, "killpg", None)
+    getpgid = getattr(os, "getpgid", None)
+    if callable(killpg) and callable(getpgid):
+        try:
+            killpg(getpgid(proc.pid), signal.SIGTERM)
+            return
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+    proc.kill()
+
+
 def _extract_core_subject(topic: str) -> str:
     """Extract core subject from verbose query for X search.
 
@@ -193,11 +206,8 @@ def _run_bird_search(query: str, count: int, timeout: int) -> Dict[str, Any]:
         try:
             stdout, stderr = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
-            # Kill the entire process group
-            try:
-                os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-            except (ProcessLookupError, PermissionError, OSError):
-                proc.kill()
+            # Kill the entire process group when available; fall back on Windows.
+            _terminate_process(proc)
             proc.wait(timeout=5)
             return {"error": f"Search timed out after {timeout}s", "items": []}
         finally:
@@ -347,10 +357,7 @@ def search_handles(
             try:
                 stdout, stderr = proc.communicate(timeout=15)
             except subprocess.TimeoutExpired:
-                try:
-                    os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
-                except (ProcessLookupError, PermissionError, OSError):
-                    proc.kill()
+                _terminate_process(proc)
                 proc.wait(timeout=5)
                 _log(f"Handle search timed out for @{handle}")
                 return []
